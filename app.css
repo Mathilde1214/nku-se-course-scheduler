@@ -19,7 +19,7 @@
   min-height: 36px;
   border: var(--rule-hair) solid var(--color-ink);
   border-radius: 0;
-  background: transparent;
+  background: var(--color-clear);
   color: var(--color-ink);
   padding: var(--space-xs) var(--space-md);
   font-weight: 500;
@@ -72,7 +72,7 @@
 .catalog-list { overflow: auto; padding: var(--space-xs); background: var(--color-paper-2); }
 .course-card {
   border-bottom: var(--rule-hair) solid var(--color-rule-2);
-  background: transparent;
+  background: var(--color-clear);
   padding: var(--space-sm) var(--space-xs);
   animation: card-in var(--dur-short) var(--ease-out) both;
 }
@@ -88,7 +88,7 @@ input, select, textarea {
   background: var(--color-paper);
   color: var(--color-ink);
   padding: var(--space-xs) var(--space-sm);
-  outline: 2px solid transparent;
+  outline: 2px solid var(--color-clear);
   outline-offset: -3px;
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-color: var(--color-focus); }
@@ -115,7 +115,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-colo
 .modal {
   position: fixed;
   inset: 0;
-  background: oklch(35% 0.105 256 / 0);
+  background: var(--color-overlay-clear);
   display: flex;
   align-items: center;
   justify-content: center;
