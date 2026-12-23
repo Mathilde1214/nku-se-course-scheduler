@@ -7,16 +7,26 @@
   <title>南开大学选课课表（2026-2027 学年第二学期）</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Jost:wght@700&family=Karla:wght@400;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <header class="app-header">
-    <div class="header-row">
+    <div class="header-inner">
       <div class="brand">
         <h1>南开大学交互选课课表</h1>
-        <p>2026-2027 学年第二学期，课程目录来自本学期选课手册，数据只留在本机浏览器。</p>
+        <p>课程目录来自本学期选课手册，数据只留在本机浏览器。</p>
       </div>
+      <span class="date-chip"><strong>2026-2027</strong> 第二学期</span>
+      <div class="scheme-bar">
+        <div class="scheme-tabs" id="scheme-tabs" role="tablist" aria-label="选课方案"></div>
+        <button type="button" class="btn" id="btn-add-scheme">新增方案</button>
+        <button type="button" class="btn" id="btn-rename-scheme">改名</button>
+        <button type="button" class="btn btn-danger" id="btn-delete-scheme">删除方案</button>
+        <button type="button" class="btn" id="btn-clear-scheme">清空当前方案</button>
+      </div>
+    </div>
+    <div class="header-inner header-actions">
       <div class="toolbar">
         <button type="button" class="btn btn-primary" id="btn-open-import">导入材料</button>
         <button type="button" class="btn" id="btn-prefs">偏好与重新生成</button>
@@ -27,22 +37,20 @@
         <button type="button" class="btn" id="btn-notice">用户须知</button>
       </div>
     </div>
-    <div class="toolbar" style="margin-top:10px">
-      <div class="scheme-tabs" id="scheme-tabs" role="tablist" aria-label="选课方案"></div>
-      <div class="toolbar">
-        <button type="button" class="btn" id="btn-add-scheme">新增方案</button>
-        <button type="button" class="btn" id="btn-rename-scheme">改名</button>
-        <button type="button" class="btn btn-danger" id="btn-delete-scheme">删除方案</button>
-        <button type="button" class="btn" id="btn-clear-scheme">清空当前方案</button>
-      </div>
-    </div>
   </header>
 
-  <section class="stats" aria-label="学分与冲突统计">
-    <div class="stat"><span>当前方案学分</span><strong id="stat-credits">0</strong><span class="meta" id="stat-credits-note">只统计有学分的课程。全校上限默认 32 学分，导入后以培养方案或手册为准。</span></div>
-    <div class="stat"><span>已排课程</span><strong id="stat-courses">0 门</strong></div>
-    <div class="stat"><span>时间冲突</span><strong id="stat-conflicts">0</strong><span class="meta">同一星期、节次重叠即冲突，不因周次错开而忽略。</span></div>
-    <div class="stat"><span>导入状态</span><strong id="stat-import">未导入</strong><span class="meta" id="stat-profile">未导入时列出手册全部课程，不做分类。</span></div>
+  <section class="ledger-wrap stats" aria-label="学分与冲突统计">
+    <div class="ledger-grid">
+      <div class="stat">
+        <span>当前方案学分</span>
+        <strong id="stat-credits">0</strong>
+        <div class="bar-track" aria-hidden="true"><div class="bar-fill" id="stat-credits-bar"></div></div>
+        <span class="meta" id="stat-credits-note">只统计有学分的课程。全校上限默认 32 学分，导入后以培养方案或手册为准。</span>
+      </div>
+      <div class="stat"><span>已排课程</span><strong id="stat-courses">0 门</strong></div>
+      <div class="stat"><span>时间冲突</span><strong id="stat-conflicts">0</strong><span class="meta">同一星期、节次重叠即冲突，不因周次错开而忽略。</span></div>
+      <div class="stat"><span>导入状态</span><strong id="stat-import">未导入</strong><span class="meta" id="stat-profile">未导入时列出手册全部课程，不做分类。</span></div>
+    </div>
   </section>
 
   <main class="workbench">
@@ -91,7 +99,7 @@
     第二学期学院课表尚未随本页提供，未上传时不会假装已经导入学院课表。
     学分未在手册写明的课程显示「选课手册未说明」。
     <button type="button" class="btn" id="btn-notice-footer">查看用户须知与导出步骤</button>
-    <span class="version">0.4.0</span>
+    <span class="version">0.5.0</span>
   </p>
 
   <div class="modal" id="notice-modal" hidden>
