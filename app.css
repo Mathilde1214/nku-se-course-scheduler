@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light;
+  --paper: #efe6d6;
+  --paper-2: #e4d8c4;
+  --well: #f7f1e6;
+  --ink: #241e18;
+  --muted: #5c5348;
+  --rule: #b7aa96;
+  --accent: #243e9a;
+  --accent-2: #b42318;
+  --accent-3: #e2b423;
+  --ok: #1f7a46;
+  --warn: #8a5a00;
+  --conflict: #9b1c1c;
+  --req: #d9e2fb;
+  --elec: #f8ecc0;
+  --gen: #d5eef0;
+  --pe: #dcefdc;
+  --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.app-header { background: var(--well); border-bottom: 2px solid var(--ink); padding: 12px 16px; }
+.header-row, .toolbar, .stats, .workbench, .modal-card, .notice-card { display: flex; gap: 12px; }
+.header-row, .toolbar { flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.brand h1 { margin: 0; font-size: 1.25rem; }
+.brand p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.btn { border: 2px solid var(--ink); background: var(--well); padding: 6px 10px; }
+.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn-danger { color: var(--accent-2); }
+.scheme-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.scheme-tab[aria-selected="true"] { background: var(--accent); color: #fff; }
+.stats { padding: 12px 16px; flex-wrap: wrap; }
+.stat { background: var(--well); border: 2px solid var(--ink); padding: 8px 10px; min-width: 160px; }
+.stat strong { display: block; font-size: 1.2rem; }
+.workbench { padding: 0 16px 16px; align-items: stretch; }
+.catalog, .stage { background: var(--well); border: 2px solid var(--ink); }
+.catalog { width: 380px; min-width: 300px; display: flex; flex-direction: column; max-height: calc(100vh - 220px); }
+.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.catalog-head, .stage-toolbar { padding: 10px; border-bottom: 1px solid var(--rule); }
+.catalog-list { overflow: auto; padding: 8px; }
+.course-card { border: 1px solid var(--rule); background: #fff; padding: 8px; margin-bottom: 8px; }
+.course-card.req { background: var(--req); }
+.course-card.elec { background: var(--elec); }
+.course-card.gen { background: var(--gen); }
+.course-card.pe { background: var(--pe); }
+.course-card h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.meta { color: var(--muted); font-size: 0.8rem; }
+.grid-scroll { overflow: auto; }
+.tt { display: grid; grid-template-columns: 72px repeat(7, minmax(90px, 1fr)); min-width: 760px; }
+.tt-h, .tt-p, .tt-cell { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); min-height: 46px; padding: 2px; }
+.tt-h, .tt-p { background: var(--paper-2); font-size: 0.8rem; }
+.tt-cell { background: #fff; position: relative; }
+.tt-cell.slot-active { outline: 2px solid var(--accent); }
+.block { font-size: 0.72rem; padding: 2px; margin-bottom: 2px; border: 1px solid var(--ink); background: var(--req); }
+.block.elec { background: var(--elec); }
+.block.gen { background: var(--gen); }
+.block.pe { background: var(--pe); }
+.block.conflict { outline: 2px solid var(--conflict); }
+.modal { position: fixed; inset: 0; background: rgba(36,30,24,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+.modal[hidden] { display: none !important; }
+.modal-card, .notice-card { background: var(--well); border: 3px solid var(--ink); padding: 16px; max-width: 760px; width: 100%; max-height: 90vh; overflow: auto; flex-direction: column; }
+.field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.help { background: #fff; border: 1px dashed var(--rule); padding: 8px; font-size: 0.88rem; }
+.footer-note { padding: 8px 16px 20px; color: var(--muted); font-size: 0.85rem; }
+.toast { position: fixed; right: 16px; bottom: 16px; background: var(--ink); color: #fff; padding: 8px 12px; display: none; }
+.toast.show { display: block; }
+.conflict-banner { background: #f8d0d0; padding: 8px 10px; }
+.pref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 960px) {
+  .workbench { flex-direction: column; }
+  .catalog { width: 100%; max-height: 420px; }
+  .pref-grid { grid-template-columns: 1fr; }
+}
