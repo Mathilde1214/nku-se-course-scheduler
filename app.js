@@ -33,7 +33,7 @@
       <li>计划完成情况打开 <code>https://eamis.nankai.edu.cn/eams/myPlanCompl.action</code>，确认表格出现后保存。</li>
       <li>两份文件分开保存。可保存为「网页，仅 HTML」，也可保存为「网页，全部」或浏览器生成的 MHTML，只要文件里能读出培养方案课程表或计划完成情况表。</li>
       <li>不要用打印、PDF、Excel 或截图代替这两份网页文件。不要导入本人课表。</li>
-      <li>学院推荐课表 PDF 可选。第一版请在导入后选择自己的班级。第二学期学院课表尚未内置。</li>
+      <li>学院推荐课表 PDF 可选，可直接上传并选择自己的班级。第二学期学院课表尚未内置。</li>
     </ol>
   `;
 
@@ -127,16 +127,41 @@
     return (CATALOG && CATALOG.courses) || [];
   }
 
-  function findHandbookCourse(name, college) {
+  function mergeSameNameCourses(matches) {
+    const sections = [];
+    matches.forEach((course) => {
+      (course.sections || []).forEach((sec) => {
+        sections.push(Object.assign({}, sec, { unit: course.unit }));
+      });
+    });
+    return {
+      id: "merged::" + matches[0].name,
+      name: matches[0].name,
+      unit: matches.map((c) => c.unit).join(" / "),
+      contact: "",
+      module: matches[0].module || "",
+      track: matches[0].track || "unit",
+      credits: null,
+      creditsLabel: "选课手册未说明",
+      sections,
+      mergedUnits: matches.map((c) => c.unit)
+    };
+  }
+
+  function findHandbookCourse(name, college, planDept) {
     const key = normName(name);
     const matches = handbookCourses().filter((c) => normName(c.name) === key);
     if (!matches.length) return null;
     if (college) {
       const local = matches.find((c) => c.unit === college || (c.contact && c.contact === college));
       if (local) return local;
-      if (matches.length > 1) return matches.find((c) => c.unit === college) || null;
     }
-    return matches[0];
+    if (planDept) {
+      const byDept = matches.find((c) => c.unit === planDept || (c.contact && c.contact === planDept));
+      if (byDept) return byDept;
+    }
+    if (matches.length === 1) return matches[0];
+    return mergeSameNameCourses(matches);
   }
 
   function currentSemesterIndex() {
@@ -193,7 +218,7 @@
 
     (state.planCourses || []).forEach((row) => {
       if (passed.has(normName(row.name))) return;
-      const handbook = findHandbookCourse(row.name, row.dept || college);
+      const handbook = findHandbookCourse(row.name, college, row.dept);
       const required = row.required === true;
       const cats = (row.categories || []).join(" ");
       let group = "major_elec";
@@ -206,7 +231,7 @@
         if (termStatus.laterOnly) return;
         if (!termStatus.thisTerm && !termStatus.earlier && !termStatus.summerOnly) return;
       }
-      const handbookResolved = (row.dept && findHandbookCourse(row.name, row.dept)) || handbook;
+      const handbookResolved = handbook;
       if (!handbookResolved && (group === "gen_req" || group === "major_req" || group === "major_elec" || group === "gen_elec")) {
         pushCourse({
           id: "plan::" + row.name,
@@ -256,7 +281,7 @@
 
     if (selectedClass) {
       (selectedClass.sessions || []).forEach((sess) => {
-        const handbook = findHandbookCourse(sess.courseName, college);
+        const handbook = findHandbookCourse(sess.courseName, college, "");
         if (!handbook || passed.has(normName(handbook.name)) || seen.has(handbook.id)) return;
         const plan = planByName.get(normName(handbook.name));
         const isMajorElec = plan ? plan.required === false && !/通识/.test((plan.categories || []).join("")) : handbook.unit === college;
@@ -579,6 +604,8 @@
       if (!joined || /学分小计|全程总计/.test(joined)) continue;
       const name = row[idx.name];
       if (!name || name === "课程名称") continue;
+      const requiredText = idx.required >= 0 ? (row[idx.required] || "") : "";
+      if (!/^(是|否|必修|选修)$/.test(requiredText)) continue;
       const categories = row.slice(0, Math.max(idx.code, 4)).filter(Boolean);
       const creditsNum = Number(row[idx.credits]);
       courses.push({
@@ -587,7 +614,7 @@
         credits: Number.isFinite(creditsNum) ? creditsNum : null,
         offerTerm: idx.offer >= 0 ? row[idx.offer] : "",
         suggestedTerm: idx.suggested >= 0 ? row[idx.suggested] : "",
-        required: /是|必修/.test(row[idx.required] || ""),
+        required: /^(是|必修)$/.test(requiredText),
         dept: idx.dept >= 0 ? row[idx.dept] : "",
         remark: idx.remark >= 0 ? row[idx.remark] : "",
         categories
@@ -648,7 +675,12 @@
 
   async function parseCollegeFile(file) {
     if (/\.json$/i.test(file.name)) return parseCollegeJson(await file.text());
-    throw new Error("college-pdf");
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+      if (!window.NKU_COLLEGE_PDF) throw new Error("college-pdf");
+      const names = handbookCourses().map((c) => c.name);
+      return window.NKU_COLLEGE_PDF.parseCollegePdf(await file.arrayBuffer(), names);
+    }
+    throw new Error("college-file");
   }
 
   function fillUnitFilter() {
@@ -881,12 +913,8 @@
     } catch (err) {
       pendingCollege = null;
       $("class-pick-wrap").hidden = true;
-      if (/\.pdf$/i.test(file.name)) {
-        $("college-status").textContent = "第一版请先用说明文字让其他 AI 把 PDF 整理成 JSON，再上传 JSON。第二学期学院课表尚未内置。";
-        showError("学院课表 PDF 还不能直接排出班级。请按导入窗口中的说明整理成 JSON 后上传，或暂不上传学院课表。");
-      } else {
-        showError("学院课表文件无法识别。请上传整理后的 JSON。");
-      }
+      $("college-status").textContent = "未能识别学院课表。可重新上传 PDF，或改用整理后的 JSON。第二学期学院课表尚未内置。";
+      showError("学院课表文件无法识别。请直接上传学院课表 PDF，或上传整理后的 JSON。");
     }
   }
 
@@ -901,7 +929,9 @@
       state.selectedClassName = $("class-pick").value || (pendingCollege.classes[0] && pendingCollege.classes[0].className) || "";
     }
     saveState();
+    importedCache = null;
     $("import-modal").hidden = true;
+    render();
     $("pref-modal").hidden = false;
   }
 
@@ -962,7 +992,10 @@
       }
       $("pref-modal").hidden = false;
     };
-    $("btn-cancel-pref").onclick = () => { $("pref-modal").hidden = true; };
+    $("btn-cancel-pref").onclick = () => {
+      $("pref-modal").hidden = true;
+      render();
+    };
     $("btn-save-pref").onclick = () => {
       if (state.prefs && !confirm("重新生成会覆盖方案一此前的排课，是否继续？")) return;
       state.prefs = {

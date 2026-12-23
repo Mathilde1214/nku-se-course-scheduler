@@ -114,16 +114,16 @@
         <span class="meta" id="compl-status">尚未选择</span>
       </div>
       <div class="field">
-        <label for="file-college">学院推荐课表（可选，PDF 或整理后的 JSON）</label>
+        <label for="file-college">学院推荐课表（可选，直接上传 PDF，或上传整理后的 JSON）</label>
         <input id="file-college" type="file" accept=".pdf,.json,application/pdf,application/json">
-        <span class="meta" id="college-status">未提供第二学期学院课表。不上传则只按培养方案和计划完成情况排课。</span>
+        <span class="meta" id="college-status">未提供第二学期学院课表。不上传则只按培养方案和计划完成情况排课。上传 PDF 后请选择自己的班级。</span>
       </div>
       <div class="field" id="class-pick-wrap" hidden>
         <label for="class-pick">选择学院课表中的班级</label>
         <select id="class-pick"></select>
       </div>
       <details>
-        <summary>如果学院课表是 PDF，可先把下面这段说明和 PDF 一起交给其他 AI，再上传得到的 JSON</summary>
+        <summary>备用：如果 PDF 识别不完整，可把下面这段说明和 PDF 一起交给其他 AI，再上传得到的 JSON</summary>
         <textarea id="college-prompt" rows="8" readonly></textarea>
       </details>
       <div class="toolbar">
@@ -175,6 +175,8 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="catalog.js"></script>
+  <script src="vendor/pdf.min.js"></script>
+  <script src="college-pdf.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
