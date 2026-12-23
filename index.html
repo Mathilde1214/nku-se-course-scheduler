@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="南开大学 2026-2027 学年第二学期交互选课课表。导入培养方案和计划完成情况后，可在本地排课。">
   <title>南开大学选课课表（2026-2027 学年第二学期）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -12,14 +15,14 @@
     <div class="header-row">
       <div class="brand">
         <h1>南开大学交互选课课表</h1>
-        <p>2026-2027 学年第二学期 · 课程目录来自本学期选课手册 · 数据只留在本机浏览器</p>
+        <p>2026-2027 学年第二学期，课程目录来自本学期选课手册，数据只留在本机浏览器。</p>
       </div>
       <div class="toolbar">
         <button type="button" class="btn btn-primary" id="btn-open-import">导入材料</button>
         <button type="button" class="btn" id="btn-prefs">偏好与重新生成</button>
         <button type="button" class="btn" id="btn-export">导出当前方案</button>
-        <button type="button" class="btn" id="btn-export-json">导出 JSON</button>
-        <button type="button" class="btn" id="btn-import-json">导入 JSON</button>
+        <button type="button" class="btn" id="btn-export-json">导出方案文件</button>
+        <button type="button" class="btn" id="btn-import-json">导入方案文件</button>
         <input type="file" id="file-json" accept="application/json,.json" class="visually-hidden">
         <button type="button" class="btn" id="btn-notice">用户须知</button>
       </div>
@@ -85,9 +88,10 @@
 
   <p class="footer-note">
     本页不接触教务账号和密码。培养方案、计划完成情况和学院课表只在浏览器本地解析。
-    第二学期学院课表 PDF 尚未随本页提供，未上传时不会假装已经导入学院课表。
+    第二学期学院课表尚未随本页提供，未上传时不会假装已经导入学院课表。
     学分未在手册写明的课程显示「选课手册未说明」。
     <button type="button" class="btn" id="btn-notice-footer">查看用户须知与导出步骤</button>
+    <span class="version">0.4.0</span>
   </p>
 
   <div class="modal" id="notice-modal" hidden>
@@ -114,16 +118,16 @@
         <span class="meta" id="compl-status">尚未选择</span>
       </div>
       <div class="field">
-        <label for="file-college">学院推荐课表（可选，直接上传 PDF，或上传整理后的 JSON）</label>
+        <label for="file-college">学院推荐课表（可选，直接上传课表文件，或上传整理后的数据文件）</label>
         <input id="file-college" type="file" accept=".pdf,.json,application/pdf,application/json">
-        <span class="meta" id="college-status">未提供第二学期学院课表。不上传则只按培养方案和计划完成情况排课。上传 PDF 后请选择自己的班级。</span>
+        <span class="meta" id="college-status">未提供第二学期学院课表。不上传则只按培养方案和计划完成情况排课。上传课表文件后请选择自己的班级。</span>
       </div>
       <div class="field" id="class-pick-wrap" hidden>
         <label for="class-pick">选择学院课表中的班级</label>
         <select id="class-pick"></select>
       </div>
       <details>
-        <summary>备用：如果 PDF 识别不完整，可把下面这段说明和 PDF 一起交给其他 AI，再上传得到的 JSON</summary>
+        <summary>备用：如果课表文件识别不完整，可把说明和课表一起交给其他工具整理后再上传</summary>
         <textarea id="college-prompt" rows="8" readonly></textarea>
       </details>
       <div class="toolbar">

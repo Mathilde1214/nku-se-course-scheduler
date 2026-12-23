@@ -766,7 +766,7 @@
       const credit = course.creditsLabel || (course.credits == null ? "选课手册未说明" : course.credits + " 学分");
       return `<article class="course-card ${groupClass}" draggable="true" data-course="${course.id}">
         <h3>${course.name}</h3>
-        <div class="meta">${course.unit || ""} ${course.group ? " · " + groupLabel(course.group) : ""} · ${credit}</div>
+        <div class="meta">${[course.unit || "", course.group ? groupLabel(course.group) : "", credit].filter(Boolean).join("，")}</div>
         <div class="meta">${course.missingHandbook ? "本学期手册未找到同名开课" : ""}</div>
         <select data-seq-for="${course.id}">${options || "<option value=''>无教学班</option>"}</select>
         <button type="button" class="btn" data-add="${course.id}">${scheme.placements[course.id] ? "更新到课表" : "加入课表"}</button>
@@ -884,7 +884,7 @@
     $("stat-import").textContent = state.imported ? "已导入" : "未导入";
     $("stat-conflicts").closest(".stat").classList.toggle("is-conflict", conflicts.length > 0);
     if (state.imported && state.profile) {
-      $("stat-profile").textContent = [state.profile.college, state.profile.major, state.profile.grade, "第" + currentSemesterIndex() + "学期"].filter(Boolean).join(" · ");
+      $("stat-profile").textContent = [state.profile.college, state.profile.major, state.profile.grade, "第" + currentSemesterIndex() + "学期"].filter(Boolean).join("，");
     } else {
       $("stat-profile").textContent = "未导入时列出手册全部课程，不做分类。";
     }
