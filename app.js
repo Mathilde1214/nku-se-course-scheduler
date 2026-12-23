@@ -229,7 +229,8 @@
       const termStatus = courseTermStatus(row, semester);
       if (group === "gen_req" || group === "major_req") {
         if (termStatus.laterOnly) return;
-        if (!termStatus.thisTerm && !termStatus.earlier && !termStatus.summerOnly) return;
+        const hasTerm = termStatus.thisTerm || termStatus.earlier || termStatus.summerOnly;
+        if (!hasTerm && (row.offerTerm || row.suggestedTerm)) return;
       }
       const handbookResolved = handbook;
       if (!handbookResolved && (group === "gen_req" || group === "major_req" || group === "major_elec" || group === "gen_elec")) {
@@ -565,7 +566,7 @@
       if (!grid[r]) grid[r] = [];
       let c = 0;
       Array.from(tr.children).forEach((cell) => {
-        while (grid[r][c]) c++;
+        while (grid[r][c] !== undefined) c++;
         const rs = Number(cell.getAttribute("rowspan") || 1);
         const cs = Number(cell.getAttribute("colspan") || 1);
         const text = cellText(cell);
@@ -604,17 +605,20 @@
       if (!joined || /学分小计|全程总计/.test(joined)) continue;
       const name = row[idx.name];
       if (!name || name === "课程名称") continue;
-      const requiredText = idx.required >= 0 ? (row[idx.required] || "") : "";
-      if (!/^(是|否|必修|选修)$/.test(requiredText)) continue;
-      const categories = row.slice(0, Math.max(idx.code, 4)).filter(Boolean);
+      const code = idx.code >= 0 ? (row[idx.code] || "") : "";
       const creditsNum = Number(row[idx.credits]);
+      const hasCredits = Number.isFinite(creditsNum);
+      if (!code && !hasCredits) continue;
+      const requiredText = idx.required >= 0 ? (row[idx.required] || "") : "";
+      const categories = row.slice(0, Math.max(idx.code, 4)).filter(Boolean);
       courses.push({
-        code: idx.code >= 0 ? row[idx.code] : "",
+        code,
         name,
-        credits: Number.isFinite(creditsNum) ? creditsNum : null,
+        credits: hasCredits ? creditsNum : null,
         offerTerm: idx.offer >= 0 ? row[idx.offer] : "",
         suggestedTerm: idx.suggested >= 0 ? row[idx.suggested] : "",
         required: /^(是|必修)$/.test(requiredText),
+        requiredBlank: !requiredText,
         dept: idx.dept >= 0 ? row[idx.dept] : "",
         remark: idx.remark >= 0 ? row[idx.remark] : "",
         categories
