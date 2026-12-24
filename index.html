@@ -21,20 +21,19 @@
       <div class="scheme-bar">
         <div class="scheme-tabs" id="scheme-tabs" role="tablist" aria-label="选课方案"></div>
         <button type="button" class="btn" id="btn-add-scheme">新增方案</button>
-        <button type="button" class="btn" id="btn-rename-scheme">改名</button>
-        <button type="button" class="btn btn-danger" id="btn-delete-scheme">删除方案</button>
-        <button type="button" class="btn" id="btn-clear-scheme">清空当前方案</button>
+        <button type="button" class="btn" id="btn-rename-scheme" hidden>改名</button>
+        <button type="button" class="btn btn-danger" id="btn-delete-scheme" hidden>删除方案</button>
+        <button type="button" class="btn" id="btn-clear-scheme" hidden>清空当前方案</button>
       </div>
     </div>
     <div class="header-inner header-actions">
       <div class="toolbar">
         <button type="button" class="btn btn-primary" id="btn-open-import">导入材料</button>
-        <button type="button" class="btn" id="btn-prefs">偏好与重新生成</button>
-        <button type="button" class="btn" id="btn-export">导出当前方案</button>
-        <button type="button" class="btn" id="btn-export-json">导出方案文件</button>
-        <button type="button" class="btn" id="btn-import-json">导入方案文件</button>
+        <button type="button" class="btn" id="btn-prefs" hidden>设置偏好并生成方案一</button>
+        <button type="button" class="btn" id="btn-export">导出选课表 (CSV)</button>
+        <button type="button" class="btn" id="btn-export-json">备份方案 (JSON)</button>
+        <button type="button" class="btn" id="btn-import-json">导入备份 (JSON)</button>
         <input type="file" id="file-json" accept="application/json,.json" class="visually-hidden">
-        <button type="button" class="btn" id="btn-notice">用户须知</button>
       </div>
     </div>
   </header>
@@ -43,12 +42,13 @@
     <div class="ledger-grid">
       <div class="stat">
         <span>当前方案学分</span>
-        <strong id="stat-credits">0</strong>
+        <strong id="stat-credits">0 / 32 学分</strong>
         <div class="bar-track" aria-hidden="true"><div class="bar-fill" id="stat-credits-bar"></div></div>
-        <span class="meta" id="stat-credits-note">只统计有学分的课程。全校上限默认 32 学分，导入后以培养方案或手册为准。</span>
+        <span class="meta" id="stat-credits-note">只统计有学分的课程。全校上限默认 32 学分，以学校规定为准。</span>
+        <span class="credit-unknown" id="stat-credits-unknown" tabindex="0" hidden></span>
       </div>
       <div class="stat"><span>已排课程</span><strong id="stat-courses">0 门</strong></div>
-      <div class="stat"><span>时间冲突</span><strong id="stat-conflicts">0</strong><span class="meta">同一星期、节次重叠即冲突，不因周次错开而忽略。</span></div>
+      <div class="stat"><span>时间冲突</span><strong id="stat-conflicts">0 处</strong><span class="meta">同一星期、节次重叠即冲突，不因周次错开而忽略。</span></div>
       <div class="stat"><span>导入状态</span><strong id="stat-import">未导入</strong><span class="meta" id="stat-profile">未导入时列出手册全部课程，不做分类。</span></div>
     </div>
   </section>
@@ -84,51 +84,70 @@
 
     <section class="stage" aria-label="课表">
       <div class="stage-toolbar">
-        <span>点击格子可按该时段反查课程。拖拽课程到课表，或在列表中选择教学班后加入。正课与实验保持绑定。</span>
-        <div class="meta" id="slot-filter-text"></div>
+        <span id="stage-hint">点「导入材料」自动生成方案一，或直接在左侧选课手动排课。点击格子可按该时段反查课程，再点同一格收回。拖到有课的格子会按该时段选班。正课与实验保持绑定。</span>
+        <div class="slot-filter-row" id="slot-filter-text" hidden></div>
       </div>
+      <div class="gen-summary" id="gen-summary" hidden></div>
       <div class="conflict-banner" id="conflict-banner" hidden></div>
       <div class="grid-scroll">
         <div class="tt" id="timetable" role="grid" aria-label="周一至周日第1至14节"></div>
       </div>
+      <div class="unscheduled-strip" id="unscheduled-strip" hidden></div>
     </section>
   </main>
 
   <p class="footer-note">
     本页不接触教务账号和密码。培养方案、计划完成情况和学院课表只在浏览器本地解析。
-    第二学期学院课表尚未随本页提供，未上传时不会假装已经导入学院课表。
+    学院推荐课表为可选项，有需要可在导入时上传。
     学分未在手册写明的课程显示「选课手册未说明」。
     <button type="button" class="btn" id="btn-notice-footer">查看用户须知与导出步骤</button>
-    <span class="version">0.5.0</span>
+    <span class="version" aria-label="当前版本 0.6.0">v0.6.0</span>
   </p>
 
   <div class="modal" id="notice-modal" hidden>
-    <div class="notice-card" role="dialog" aria-labelledby="notice-title">
+    <div class="notice-card" role="dialog" aria-labelledby="notice-title" aria-modal="true">
       <h2 id="notice-title">用户须知</h2>
       <div id="notice-body"></div>
-      <button type="button" class="btn btn-primary" id="btn-close-notice">我知道了</button>
+      <div class="toolbar">
+        <button type="button" class="btn btn-primary" id="btn-notice-import">去导入材料</button>
+        <button type="button" class="btn" id="btn-close-notice">先逛逛全校课程</button>
+      </div>
     </div>
   </div>
 
   <div class="modal" id="import-modal" hidden>
-    <div class="modal-card" role="dialog" aria-labelledby="import-title">
+    <div class="modal-card" role="dialog" aria-labelledby="import-title" aria-modal="true">
       <h2 id="import-title">导入培养方案和计划完成情况</h2>
       <p>两份都必须上传且能识别后才能提交。只上传一份、格式不对或文件无法识别时不能提交。解析只在本机进行。</p>
+      <p class="meta" id="import-retain-note" hidden>已保留上次导入的培养方案与计划完成情况，可直接补传、更换或移除学院课表。</p>
       <div class="help" id="export-help"></div>
       <div class="field">
         <label for="file-plan">培养方案（必选）</label>
-        <input id="file-plan" type="file" accept=".mhtml,.mht,multipart/related">
+        <div class="file-pick">
+          <input id="file-plan" type="file" accept=".mhtml,.mht,.html,.htm,multipart/related,text/html">
+          <button type="button" class="btn" data-file-for="file-plan">选择文件</button>
+          <span class="meta" id="plan-filename">未选择文件</span>
+        </div>
         <span class="meta" id="plan-status">尚未选择</span>
       </div>
       <div class="field">
         <label for="file-compl">计划完成情况（必选）</label>
-        <input id="file-compl" type="file" accept=".mhtml,.mht,multipart/related">
+        <div class="file-pick">
+          <input id="file-compl" type="file" accept=".mhtml,.mht,.html,.htm,multipart/related,text/html">
+          <button type="button" class="btn" data-file-for="file-compl">选择文件</button>
+          <span class="meta" id="compl-filename">未选择文件</span>
+        </div>
         <span class="meta" id="compl-status">尚未选择</span>
       </div>
       <div class="field">
         <label for="file-college">学院推荐课表（可选，直接上传课表文件，或上传整理后的数据文件）</label>
-        <input id="file-college" type="file" accept=".pdf,.json,application/pdf,application/json">
-        <span class="meta" id="college-status">未提供第二学期学院课表。不上传则只按培养方案和计划完成情况排课。上传课表文件后请选择自己的班级。</span>
+        <div class="file-pick">
+          <input id="file-college" type="file" accept=".pdf,.json,application/pdf,application/json">
+          <button type="button" class="btn" data-file-for="file-college">选择文件</button>
+          <span class="meta" id="college-filename">未选择文件</span>
+        </div>
+        <span class="meta" id="college-status">学院推荐课表为可选项。不上传则只按培养方案和计划完成情况排课。上传课表文件后请选择自己的班级。</span>
+        <button type="button" class="btn" id="btn-remove-college" hidden>移除学院课表</button>
       </div>
       <div class="field" id="class-pick-wrap" hidden>
         <label for="class-pick">选择学院课表中的班级</label>
@@ -137,6 +156,7 @@
       <details>
         <summary>备用：如果课表文件识别不完整，可把说明和课表一起交给其他工具整理后再上传</summary>
         <textarea id="college-prompt" rows="8" readonly></textarea>
+        <button type="button" class="btn" id="btn-copy-prompt">复制提示词</button>
       </details>
       <div class="toolbar">
         <button type="button" class="btn" id="btn-cancel-import">关闭</button>
@@ -146,9 +166,9 @@
   </div>
 
   <div class="modal" id="pref-modal" hidden>
-    <div class="modal-card" role="dialog" aria-labelledby="pref-title">
+    <div class="modal-card" role="dialog" aria-labelledby="pref-title" aria-modal="true">
       <h2 id="pref-title">排课偏好</h2>
-      <p>确认偏好后才会生成方案一。之后可以改偏好，并用同一份导入数据重新生成。</p>
+      <p id="pref-lead">确认偏好后才会生成方案一。之后可以改偏好，并用同一份导入数据重新生成。</p>
       <div class="pref-grid">
         <div class="field"><label for="pref-campus">上课校区</label>
           <select id="pref-campus"><option value="津南">津南</option><option value="八里台">八里台</option></select>
@@ -157,7 +177,7 @@
           <select id="pref-pe"><option value="yes">选</option><option value="no">不选</option></select>
         </div>
         <div class="field"><label for="pref-early">早八（第 1 节）</label>
-          <select id="pref-early"><option value="forbid">不能排</option><option value="avoid">尽量不排</option><option value="allow">可以排</option></select>
+          <select id="pref-early"><option value="forbid">不能排</option><option value="avoid">尽量不排</option><option value="allow" selected>可以排</option></select>
         </div>
         <div class="field"><label for="pref-noon">中午第 5 至 6 节</label>
           <select id="pref-noon"><option value="forbid">不能排</option><option value="avoid">尽量不排</option><option value="allow" selected>可以排</option></select>
@@ -177,10 +197,36 @@
   </div>
 
   <div class="modal" id="error-modal" hidden>
-    <div class="modal-card" role="dialog" aria-labelledby="error-title">
+    <div class="modal-card" role="dialog" aria-labelledby="error-title" aria-modal="true">
       <h2 id="error-title">无法识别这个文件</h2>
-      <p id="error-text">请换一种方式导入。培养方案和计划完成情况请分别保存为网页单个文件，扩展名是 .mhtml。</p>
+      <p id="error-text">请换一种方式导入。培养方案和计划完成情况可保存为网页单个文件（.mhtml）或网页全部（.html）。</p>
       <button type="button" class="btn btn-primary" id="btn-close-error">关闭</button>
+    </div>
+  </div>
+
+  <div class="modal" id="confirm-modal" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="confirm-title" aria-modal="true">
+      <h2 id="confirm-title">请确认</h2>
+      <p id="confirm-text"></p>
+      <div class="toolbar">
+        <button type="button" class="btn" id="btn-confirm-cancel">取消</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="rename-modal" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="rename-title" aria-modal="true">
+      <h2 id="rename-title">给方案改名</h2>
+      <div class="field">
+        <label for="rename-input">方案名称，1 至 12 个字</label>
+        <input id="rename-input" type="text" maxlength="12" autocomplete="off">
+      </div>
+      <p class="meta is-err" id="rename-error" hidden></p>
+      <div class="toolbar">
+        <button type="button" class="btn" id="btn-rename-cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btn-rename-ok">保存名称</button>
+      </div>
     </div>
   </div>
 

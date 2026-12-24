@@ -22,10 +22,10 @@ python3 -m http.server 8080
 ## 如何从教务网页导出
 
 1. 用电脑上的谷歌或火狐浏览器打开 `https://eamis.nankai.edu.cn` 并登录。
-2. 培养方案打开 `https://eamis.nankai.edu.cn/eams/myPlan.action`，进入「培养方案」标签，确认课程表出现后再保存。不要只保存 `myPlan!programDoc.action` 片段。
+2. 培养方案打开 `https://eamis.nankai.edu.cn/eams/myPlan.action`，点「培养方案」标签，看到带课程代码和学分的课程表后再保存。不要只保存文字说明页。
 3. 计划完成情况打开 `https://eamis.nankai.edu.cn/eams/myPlanCompl.action` 后保存。
-4. 两份文件分开保存。用浏览器把培养方案页和计划完成情况页分别保存为「网页，单个文件」，扩展名是 `.mhtml`。本页导入接受这种 mHTML 文件。
-5. 不要用打印、PDF、Excel 或截图代替这两份网页文件。不要导入本人课表。
+4. 两份文件分开保存。Chrome / Edge 建议保存为「网页，单个文件 (.mhtml)」或「网页，全部 (.html)」；Firefox 保存为「网页，全部 (.html)」或「网页，仅 HTML (.html)」。本页导入接受这些网页文件。
+5. 不要用打印、PDF、Excel 或截图代替这两份网页文件。不要导入本人课表。不要只保存文字说明页。
 6. 学院推荐课表为可选项。可直接上传 PDF 并选择班级；识别不完整时，也可按页面中的说明先整理成 JSON 再上传。
 
 培养方案和计划完成情况必须两份都上传且识别成功才能提交。
@@ -38,7 +38,7 @@ python3 -m http.server 8080
 - 方案一自动排课；方案二至方案五可改名、删除，最多五个方案
 - 拖拽排课、正课与实验绑定、冲突检测、点击格子反查
 - 学分只统计有学分的课程
-- 导出当前方案，不含姓名和学号
+- 导出选课表和备份方案，不含姓名和学号
 - 同一浏览器会恢复上次状态
 
 ## 部署到 GitHub Pages
