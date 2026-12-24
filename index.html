@@ -105,12 +105,12 @@
       <div class="help" id="export-help"></div>
       <div class="field">
         <label for="file-plan">培养方案（必选）</label>
-        <input id="file-plan" type="file" accept=".html,.htm,.mhtml,.mht,text/html,multipart/related">
+        <input id="file-plan" type="file" accept=".mhtml,.mht,multipart/related">
         <span class="meta" id="plan-status">尚未选择</span>
       </div>
       <div class="field">
         <label for="file-compl">计划完成情况（必选）</label>
-        <input id="file-compl" type="file" accept=".html,.htm,.mhtml,.mht,text/html,multipart/related">
+        <input id="file-compl" type="file" accept=".mhtml,.mht,multipart/related">
         <span class="meta" id="compl-status">尚未选择</span>
       </div>
       <div class="field">
@@ -167,7 +167,7 @@
   <div class="modal" id="error-modal" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="error-title">
       <h2 id="error-title">无法识别这个文件</h2>
-      <p id="error-text">请换一种方式导入。培养方案和计划完成情况请从教务网页保存为 HTML 或 MHTML。</p>
+      <p id="error-text">请换一种方式导入。培养方案和计划完成情况请分别保存为网页单个文件，扩展名是 .mhtml。</p>
       <button type="button" class="btn btn-primary" id="btn-close-error">关闭</button>
     </div>
   </div>

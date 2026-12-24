@@ -31,7 +31,7 @@
       <li>用电脑上的谷歌或火狐浏览器打开 <code>https://eamis.nankai.edu.cn</code> 并登录。账号密码只在教务系统输入。</li>
       <li>培养方案打开 <code>https://eamis.nankai.edu.cn/eams/myPlan.action</code>，点「培养方案」标签，确认出现课程表后再保存。不要只保存 <code>myPlan!programDoc.action</code> 片段。</li>
       <li>计划完成情况打开 <code>https://eamis.nankai.edu.cn/eams/myPlanCompl.action</code>，确认表格出现后保存。</li>
-      <li>两份文件分开保存。可保存为「网页，仅 HTML」，也可保存为「网页，全部」或浏览器生成的 MHTML，只要文件里能读出培养方案课程表或计划完成情况表。</li>
+      <li>两份文件分开保存。用浏览器把培养方案页和计划完成情况页分别保存为「网页，单个文件」，扩展名是 <code>.mhtml</code>。</li>
       <li>不要用打印、PDF、Excel 或截图代替这两份网页文件。不要导入本人课表。</li>
       <li>学院推荐课表 PDF 可选，可直接上传并选择自己的班级。第二学期学院课表尚未内置。</li>
     </ol>
@@ -43,7 +43,7 @@
       <li>登录 <code>https://eamis.nankai.edu.cn</code>。本页不会询问账号密码。</li>
       <li>培养方案：打开 <code>https://eamis.nankai.edu.cn/eams/myPlan.action</code>，进入「培养方案」标签，看到课程表后按 Ctrl+S / Command+S 保存。</li>
       <li>计划完成情况：打开 <code>https://eamis.nankai.edu.cn/eams/myPlanCompl.action</code> 后保存。</li>
-      <li>接受 <code>.html</code>、<code>.htm</code>、<code>.mhtml</code>、<code>.mht</code>。保存类型可以是「网页，仅 HTML」「网页，全部」或单个 MHTML 文件。</li>
+      <li>请分别保存为「网页，单个文件」，扩展名是 <code>.mhtml</code>。本页导入接受这种 mHTML 文件。</li>
       <li>两份都选好且识别成功后才能提交。</li>
     </ol>
   `;
@@ -110,9 +110,31 @@
     setTimeout(() => el.classList.remove("show"), 2400);
   }
 
+  function showModal(id) {
+    const el = $(id);
+    el.hidden = false;
+    requestAnimationFrame(() => el.classList.add("is-open"));
+  }
+
+  function hideModal(id) {
+    const el = $(id);
+    el.classList.remove("is-open");
+    window.setTimeout(() => {
+      if (!el.classList.contains("is-open")) el.hidden = true;
+    }, 220);
+  }
+
+  function flashStat(id) {
+    const el = $(id);
+    if (!el) return;
+    el.classList.remove("is-flash");
+    void el.offsetWidth;
+    el.classList.add("is-flash");
+  }
+
   function showError(msg) {
     $("error-text").textContent = msg || "无法识别这个文件，请换一种方式导入。";
-    $("error-modal").hidden = false;
+    showModal("error-modal");
   }
 
   function normName(name) {
@@ -704,6 +726,10 @@
       btn.addEventListener("click", () => {
         state.activeScheme = Number(btn.dataset.idx);
         saveState();
+        const stage = document.querySelector(".stage");
+        stage.classList.remove("is-switching");
+        void stage.offsetWidth;
+        stage.classList.add("is-switching");
         render();
       });
     });
@@ -856,6 +882,7 @@
     $("conflict-banner").hidden = !conflicts.length;
     $("conflict-banner").textContent = conflicts.length ? `当前方案有 ${conflicts.length} 处时间冲突，已在格子上标出。` : "";
     $("stat-import").textContent = state.imported ? "已导入" : "未导入";
+    $("stat-conflicts").closest(".stat").classList.toggle("is-conflict", conflicts.length > 0);
     if (state.imported && state.profile) {
       $("stat-profile").textContent = [state.profile.college, state.profile.major, state.profile.grade, "第" + currentSemesterIndex() + "学期"].filter(Boolean).join(" · ");
     } else {
@@ -868,11 +895,16 @@
     renderStats();
     renderCatalog();
     renderTimetable();
+    flashStat("stat-credits");
+    flashStat("stat-courses");
+    flashStat("stat-conflicts");
+    flashStat("stat-import");
+    document.querySelector(".catalog").classList.toggle("is-imported", state.imported);
   }
 
   function openNotice(force) {
     $("notice-body").innerHTML = NOTICE_HTML;
-    $("notice-modal").hidden = false;
+    showModal("notice-modal");
     if (force) state.noticeSeen = true;
   }
 
@@ -885,11 +917,12 @@
       const html = await readPageFile(file);
       pendingPlan = parsePlanHtml(html);
       $("plan-status").textContent = "已识别培养方案课程表，共 " + pendingPlan.courses.length + " 门课程。";
+      $("plan-status").classList.add("is-ok");
     } catch (err) {
       pendingPlan = null;
       $("plan-status").textContent = "未能识别";
       $("btn-submit-import").disabled = true;
-      showError("培养方案文件无法识别。请打开 myPlan.action 的「培养方案」标签后，保存为 HTML 或 MHTML。");
+      showError("培养方案文件无法识别。请打开 myPlan.action 的「培养方案」标签后，保存为网页单个文件（.mhtml）。");
     }
     refreshImportReady();
   }
@@ -899,10 +932,11 @@
       const html = await readPageFile(file);
       pendingCompl = parseCompletionHtml(html);
       $("compl-status").textContent = "已识别计划完成情况表，可判断是否通过。";
+      $("compl-status").classList.add("is-ok");
     } catch (err) {
       pendingCompl = null;
       $("compl-status").textContent = "未能识别";
-      showError("计划完成情况文件无法识别。请打开 myPlanCompl.action 后保存为 HTML 或 MHTML。");
+      showError("计划完成情况文件无法识别。请打开 myPlanCompl.action 后，保存为网页单个文件（.mhtml）。");
     }
     refreshImportReady();
   }
@@ -934,9 +968,9 @@
     }
     saveState();
     importedCache = null;
-    $("import-modal").hidden = true;
+    hideModal("import-modal");
     render();
-    $("pref-modal").hidden = false;
+    showModal("pref-modal");
   }
 
   function exportCurrentScheme() {
@@ -975,13 +1009,13 @@
     $("college-prompt").value = COLLEGE_PROMPT;
     $("notice-body").innerHTML = NOTICE_HTML;
     fillUnitFilter();
-    $("btn-open-import").onclick = () => { $("import-modal").hidden = false; };
-    $("btn-cancel-import").onclick = () => { $("import-modal").hidden = true; };
-    $("btn-close-error").onclick = () => { $("error-modal").hidden = true; };
+    $("btn-open-import").onclick = () => { showModal("import-modal"); };
+    $("btn-cancel-import").onclick = () => { hideModal("import-modal"); };
+    $("btn-close-error").onclick = () => { hideModal("error-modal"); };
     $("btn-notice").onclick = () => openNotice(false);
     $("btn-notice-footer").onclick = () => openNotice(false);
     $("btn-close-notice").onclick = () => {
-      $("notice-modal").hidden = true;
+      hideModal("notice-modal");
       state.noticeSeen = true;
       saveState();
     };
@@ -994,10 +1028,10 @@
         toast("请先导入培养方案和计划完成情况");
         return;
       }
-      $("pref-modal").hidden = false;
+      showModal("pref-modal");
     };
     $("btn-cancel-pref").onclick = () => {
-      $("pref-modal").hidden = true;
+      hideModal("pref-modal");
       render();
     };
     $("btn-save-pref").onclick = () => {
@@ -1013,7 +1047,7 @@
       generateScheme1();
       state.activeScheme = 0;
       saveState();
-      $("pref-modal").hidden = true;
+      hideModal("pref-modal");
       render();
     };
     $("search-input").oninput = (ev) => { searchQuery = ev.target.value; catalogLimit = 80; renderCatalog(); };
