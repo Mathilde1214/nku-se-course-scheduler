@@ -565,6 +565,15 @@
     return rules.some(([hit, mode]) => hit && (mode === "forbid" || (!hardOnly && mode === "avoid")));
   }
 
+  function sectionPrefLevel(sec, prefs) {
+    let level = 0;
+    boundSessions(sec).forEach((sess) => {
+      if (slotBlockedByPref(sess, prefs, true)) level = Math.max(level, 2);
+      else if (slotBlockedByPref(sess, prefs, false)) level = Math.max(level, 1);
+    });
+    return level;
+  }
+
   function collegePreferredSeq(course, selectedClass) {
     if (!selectedClass) return null;
     const hits = (selectedClass.sessions || []).filter((s) => normName(s.courseName) === normName(course.name));
@@ -711,26 +720,70 @@
       });
     }
 
+    function peSectionAllowed(course, sec, maxPrefLevel) {
+      const campus = campusOfSection(sec);
+      const cross = prefs && prefs.campus && campus && campus !== "在线" && campus !== prefs.campus;
+      if (cross) return false;
+      if (isCollegePreferred(course, sec)) return true;
+      return sectionPrefLevel(sec, prefs) <= maxPrefLevel;
+    }
+
+    function rankedPeSections(course, maxPrefLevel) {
+      return (course.sections || [])
+        .filter((sec) => peSectionAllowed(course, sec, maxPrefLevel))
+        .sort((a, b) => {
+          const levelDiff = sectionPrefLevel(a, prefs) - sectionPrefLevel(b, prefs);
+          if (levelDiff) return levelDiff;
+          return sectionScore(course, a, prefs, selectedClass) - sectionScore(course, b, prefs, selectedClass);
+        });
+    }
+
+    function placePeAtLevel(pool, maxPrefLevel) {
+      for (const course of pool) {
+        const sections = rankedPeSections(course, maxPrefLevel);
+        for (const sec of sections) {
+          placements[course.id] = sec.seq;
+          if (!conflictsInvolving(course.id)) return course;
+          delete placements[course.id];
+        }
+      }
+      return null;
+    }
+
     let pePlaced = false;
     let peName = "";
+    let peSeq = "";
+    let pePrefLevel = 0;
     if (prefs && prefs.pe === "yes") {
       const peCampus = pe.filter((c) => !/体育保健/.test(c.name) && (c.sections || []).some((s) => {
         const campus = campusOfSection(s);
         return !campus || campus === "在线" || campus === prefs.campus;
       }));
       const pool = (peCampus.length ? peCampus : pe).filter((c) => (c.sections || []).length);
-      for (const course of pool) {
-        if (placeIfFits(course, false) || placeIfFits(course, true)) {
+      const placedCourse = placePeAtLevel(pool, 0) || placePeAtLevel(pool, 1) || placePeAtLevel(pool, 2);
+      if (placedCourse) {
+        pePlaced = true;
+        peName = placedCourse.name;
+        peSeq = placements[placedCourse.id];
+        pePrefLevel = sectionPrefLevel(getSection(placedCourse, peSeq), prefs);
+      } else if (pool.length) {
+        let best = null;
+        pool.forEach((course) => {
+          rankedPeSections(course, 2).forEach((sec) => {
+            placements[course.id] = sec.seq;
+            const count = findConflicts(placements).filter((pair) => pair[0].course.id === course.id || pair[1].course.id === course.id).length;
+            delete placements[course.id];
+            if (!best || count < best.count || (count === best.count && sectionPrefLevel(sec, prefs) < best.level)) {
+              best = { course, sec, count, level: sectionPrefLevel(sec, prefs) };
+            }
+          });
+        });
+        if (best) {
+          placements[best.course.id] = best.sec.seq;
           pePlaced = true;
-          peName = course.name;
-          break;
-        }
-      }
-      if (!pePlaced && pool.length) {
-        placeBestEffort(pool[0], true);
-        if (placements[pool[0].id]) {
-          pePlaced = true;
-          peName = pool[0].name;
+          peName = best.course.name;
+          peSeq = best.sec.seq;
+          pePrefLevel = best.level;
         }
       }
     }
@@ -752,9 +805,9 @@
     state.schemes[0].placements = placements;
     const requiredPlaced = required.filter((c) => placements[c.id]).length;
     const conflicts = conflictSlots(placements);
-    const relaxed = Object.entries(placements).some(([id, seq]) => {
-      const course = getCourseById(id);
-      if (!course) return false;
+    const relaxedRequired = required.some((course) => {
+      const seq = placements[course.id];
+      if (!seq) return false;
       const sec = getSection(course, seq);
       return boundSessions(sec).some((sess) => slotBlockedByPref(sess, prefs, true));
     });
@@ -762,10 +815,13 @@
       requiredPlaced,
       requiredTotal: required.length,
       missingRequired,
-      relaxed,
+      relaxed: relaxedRequired,
+      relaxedRequired,
       peWanted: Boolean(prefs && prefs.pe === "yes"),
       pePlaced,
       peName,
+      peSeq,
+      pePrefLevel,
       recPlaced,
       recTotal: recommended.length,
       droppedGenElec,
@@ -1401,11 +1457,16 @@
     if (summary.missingRequired && summary.missingRequired.length) {
       lines.push("手册未找到开课、未能排入的必修：" + summary.missingRequired.join("、") + "。");
     }
-    if (summary.relaxed) lines.push("为排入必修，已放宽部分「不能排」时段偏好。");
+    if (summary.relaxedRequired || summary.relaxed) lines.push("为排入必修，已放宽部分「不能排」时段偏好。");
     if (summary.peWanted) {
       lines.push(summary.pePlaced
-        ? ("已排入体育课" + (summary.peName ? "：" + summary.peName : "") + "。")
+        ? ("已排入体育课" + (summary.peName ? "：" + summary.peName : "") + (summary.peSeq ? "，序号 " + summary.peSeq : "") + "。")
         : "本学期要选体育课，但没有找到可排入的体育班。");
+      if (summary.pePlaced && summary.pePrefLevel === 2) {
+        lines.push("没有不冲突且符合「不能排」偏好的体育班，已放宽体育课的「不能排」时段。");
+      } else if (summary.pePlaced && summary.pePrefLevel === 1) {
+        lines.push("没有不冲突且避开「尽量不排」时段的体育班，已排入仍占用该时段的体育课。");
+      }
     }
     if (summary.recTotal) lines.push(`推荐选修排入 ${summary.recPlaced} / ${summary.recTotal} 门。`);
     if (summary.droppedGenElec && summary.droppedGenElec.length) {
