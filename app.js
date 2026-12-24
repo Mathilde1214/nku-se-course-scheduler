@@ -341,10 +341,10 @@
       const required = row.required === true;
       const cats = (row.categories || []).join(" ");
       let group = "major_elec";
-      if (/通识选修/.test(cats) || (/通识必修/.test(cats) && !required)) group = /通识选修/.test(cats) ? "gen_elec" : "gen_req";
+      if (/体育/.test(cats) || /体育/.test(row.name) || row.dept === "体育部") group = "pe";
+      else if (/通识选修/.test(cats) || (/通识必修/.test(cats) && !required)) group = /通识选修/.test(cats) ? "gen_elec" : "gen_req";
       else if (/通识必修/.test(cats) || (/通识/.test(cats) && required)) group = "gen_req";
       else if (required) group = "major_req";
-      else if (/体育/.test(cats) || /体育/.test(row.name)) group = "pe";
       const termStatus = courseTermStatus(row, semester);
       if (group === "gen_req" || group === "major_req") {
         if (termStatus.laterOnly) return;
@@ -352,6 +352,20 @@
         if (!hasTerm && (row.offerTerm || row.suggestedTerm)) return;
       }
       const handbookResolved = handbook;
+      if (!handbookResolved && group === "pe") {
+        if (state.prefs && state.prefs.pe === "no") return;
+        pushCourse({
+          id: "plan::" + row.name,
+          name: row.name,
+          unit: row.dept || "体育部",
+          module: cats,
+          credits: row.credits,
+          creditsLabel: row.credits == null ? "选课手册未说明" : row.credits + " 学分",
+          sections: [],
+          missingHandbook: true
+        }, { group: "pe", required, recommended: false, plan: row });
+        return;
+      }
       if (!handbookResolved && (group === "gen_req" || group === "major_req" || group === "major_elec" || group === "gen_elec")) {
         pushCourse({
           id: "plan::" + row.name,
@@ -595,7 +609,7 @@
     const selectedClass = selectedCollegeClass();
     const courses = classifyImported();
     const placements = {};
-    const requiredAll = courses.filter((c) => c.required);
+    const requiredAll = courses.filter((c) => c.required && c.group !== "pe" && c.unit !== "体育部");
     const required = requiredAll
       .filter((c) => (c.sections || []).length)
       .slice()
@@ -603,7 +617,7 @@
     const missingRequired = requiredAll.filter((c) => c.missingHandbook || !(c.sections || []).length).map((c) => c.name);
     const recommended = courses.filter((c) => c.recommended || c.group === "rec_elec");
     const pe = courses.filter((c) => c.group === "pe" || c.unit === "体育部");
-    let relaxed = false;
+    const droppedGenElec = [];
 
     function rankedSections(course, allowHardPref) {
       return (course.sections || [])
@@ -612,61 +626,138 @@
         .slice(0, 16);
     }
 
-    function searchRequired(index, allowHardPref) {
-      if (index >= required.length) return true;
-      const course = required[index];
+    function searchRequired(order, index, allowHardPref) {
+      if (index >= order.length) return true;
+      const course = order[index];
       const sections = rankedSections(course, allowHardPref);
       for (const sec of sections) {
         placements[course.id] = sec.seq;
-        if (!findConflicts(placements).length && searchRequired(index + 1, allowHardPref)) return true;
+        if (!findConflicts(placements).length && searchRequired(order, index + 1, allowHardPref)) return true;
         delete placements[course.id];
       }
       return false;
     }
 
-    if (!searchRequired(0, false)) {
-      Object.keys(placements).forEach((id) => delete placements[id]);
-      relaxed = true;
-      if (!searchRequired(0, true)) {
-        required.forEach((course) => {
-          const sections = rankedSections(course, true);
-          const fallback = sections[0] || (course.sections || [])[0];
-          if (fallback) placements[course.id] = fallback.seq;
-        });
+    function clearRequired() {
+      required.forEach((course) => { delete placements[course.id]; });
+    }
+
+    function reviewRequired(allowHardPref) {
+      const orders = [
+        required,
+        required.slice().reverse(),
+        required.slice().sort((a, b) => b.sections.length - a.sections.length || a.name.localeCompare(b.name, "zh"))
+      ];
+      for (let i = 0; i < 2; i++) {
+        clearRequired();
+        if (searchRequired(orders[i], 0, allowHardPref)) return true;
+      }
+      return false;
+    }
+
+    function placeBestEffort(course, allowHardPref) {
+      let sections = rankedSections(course, allowHardPref);
+      if (!sections.length) {
+        sections = (course.sections || [])
+          .slice()
+          .sort((a, b) => sectionScore(course, a, prefs, selectedClass) - sectionScore(course, b, prefs, selectedClass))
+          .slice(0, 16);
+      }
+      let best = null;
+      let bestConflicts = Infinity;
+      sections.forEach((sec) => {
+        placements[course.id] = sec.seq;
+        const count = findConflicts(placements).length;
+        delete placements[course.id];
+        if (count < bestConflicts) {
+          bestConflicts = count;
+          best = sec;
+        }
+      });
+      const fallback = best || sections[0] || (course.sections || [])[0];
+      if (fallback) placements[course.id] = fallback.seq;
+    }
+
+    if (!reviewRequired(false)) {
+      if (!reviewRequired(true)) {
+        clearRequired();
+        required.forEach((course) => placeBestEffort(course, true));
       }
     }
 
-    function placeIfFits(course) {
-      const sections = rankedSections(course, false);
+    function conflictsInvolving(courseId) {
+      return findConflicts(placements).some((pair) => pair[0].course.id === courseId || pair[1].course.id === courseId);
+    }
+
+    function placeIfFits(course, allowHardPref) {
+      const sections = rankedSections(course, allowHardPref);
       for (const sec of sections) {
         placements[course.id] = sec.seq;
-        if (!findConflicts(placements).length) return true;
+        if (!conflictsInvolving(course.id)) return true;
         delete placements[course.id];
       }
       return false;
+    }
+
+    function dropConflictingGenElec() {
+      Object.keys(placements).forEach((id) => {
+        const course = getCourseById(id);
+        if (!course) return;
+        const optional = course.group === "gen_elec" || course.group === "rec_elec" || course.recommended;
+        if (!optional) return;
+        if (!conflictsInvolving(id)) return;
+        if (course.group === "gen_elec") droppedGenElec.push(course.name);
+        delete placements[id];
+      });
     }
 
     let pePlaced = false;
+    let peName = "";
     if (prefs && prefs.pe === "yes") {
       const peCampus = pe.filter((c) => !/体育保健/.test(c.name) && (c.sections || []).some((s) => {
         const campus = campusOfSection(s);
         return !campus || campus === "在线" || campus === prefs.campus;
       }));
-      const pool = peCampus.length ? peCampus : pe;
+      const pool = (peCampus.length ? peCampus : pe).filter((c) => (c.sections || []).length);
       for (const course of pool) {
-        if (placeIfFits(course)) {
+        if (placeIfFits(course, false) || placeIfFits(course, true)) {
           pePlaced = true;
+          peName = course.name;
           break;
+        }
+      }
+      if (!pePlaced && pool.length) {
+        placeBestEffort(pool[0], true);
+        if (placements[pool[0].id]) {
+          pePlaced = true;
+          peName = pool[0].name;
         }
       }
     }
     let recPlaced = 0;
     recommended.forEach((course) => {
-      if (placeIfFits(course)) recPlaced += 1;
+      if (placeIfFits(course, false)) recPlaced += 1;
     });
+    dropConflictingGenElec();
+    if (findConflicts(placements).length) {
+      for (let pass = 0; pass < 2; pass++) {
+        required.forEach((course) => {
+          placeBestEffort(course, false);
+          if (!placements[course.id]) placeBestEffort(course, true);
+        });
+      }
+      dropConflictingGenElec();
+    }
+    recPlaced = recommended.filter((course) => placements[course.id]).length;
     state.schemes[0].placements = placements;
     const requiredPlaced = required.filter((c) => placements[c.id]).length;
     const conflicts = conflictSlots(placements);
+    const relaxed = Object.entries(placements).some(([id, seq]) => {
+      const course = getCourseById(id);
+      if (!course) return false;
+      const sec = getSection(course, seq);
+      return boundSessions(sec).some((sess) => slotBlockedByPref(sess, prefs, true));
+    });
     genSummary = {
       requiredPlaced,
       requiredTotal: required.length,
@@ -674,8 +765,10 @@
       relaxed,
       peWanted: Boolean(prefs && prefs.pe === "yes"),
       pePlaced,
+      peName,
       recPlaced,
       recTotal: recommended.length,
+      droppedGenElec,
       conflictCount: conflicts.length,
       total: Object.keys(placements).length
     };
@@ -911,7 +1004,10 @@
     $("btn-add-scheme").hidden = state.schemes.length >= 5;
     $("btn-rename-scheme").hidden = state.activeScheme === 0;
     $("btn-delete-scheme").hidden = state.activeScheme === 0;
-    $("btn-clear-scheme").hidden = !Object.keys(currentScheme().placements || {}).length;
+    const hasPlacements = Object.keys(currentScheme().placements || {}).length > 0;
+    $("btn-clear-scheme").hidden = !hasPlacements;
+    $("btn-export").hidden = !hasPlacements;
+    $("btn-export-json").hidden = !hasPlacements;
     $("btn-prefs").hidden = !state.imported;
     if (state.imported) {
       $("btn-prefs").textContent = state.prefs ? "偏好与重排方案一" : "设置偏好并生成方案一";
@@ -1137,6 +1233,7 @@
       }
     }
     const byDay = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+    let maxLanes = 1;
     Object.entries(scheme.placements).forEach(([courseId, seq]) => {
       const course = getCourseById(courseId);
       if (!course) return;
@@ -1151,7 +1248,9 @@
       });
     });
     for (let d = 1; d <= 7; d++) {
-      layoutDayBlocks(byDay[d]).forEach((item) => {
+      const laid = layoutDayBlocks(byDay[d]);
+      laid.forEach((item) => { maxLanes = Math.max(maxLanes, item.laneCount || 1); });
+      laid.forEach((item) => {
         const info = sessionSummary(item.sec);
         const groupClass = item.course.group || (item.course.required ? "req" : "elec");
         const lab = sectionHasLab(item.sec) ? "含实验" : "";
@@ -1202,6 +1301,17 @@
       });
     });
     renderUnscheduled();
+    grid.style.minWidth = maxLanes > 1 ? (52 + 7 * 96 * maxLanes) + "px" : "";
+    updateScrollHint();
+  }
+
+  function updateScrollHint() {
+    const scroller = document.querySelector(".grid-scroll");
+    const hint = $("grid-scroll-hint");
+    if (!scroller || !hint) return;
+    const overflow = scroller.scrollWidth > scroller.clientWidth + 2;
+    hint.hidden = !overflow;
+    hint.classList.toggle("is-visible", overflow);
   }
 
   function renderSlotFilter() {
@@ -1292,9 +1402,18 @@
       lines.push("手册未找到开课、未能排入的必修：" + summary.missingRequired.join("、") + "。");
     }
     if (summary.relaxed) lines.push("为排入必修，已放宽部分「不能排」时段偏好。");
-    if (summary.peWanted) lines.push(summary.pePlaced ? "已排入一门体育课。" : "本学期要选体育课，但没有找到可排入且不冲突的体育班。");
+    if (summary.peWanted) {
+      lines.push(summary.pePlaced
+        ? ("已排入体育课" + (summary.peName ? "：" + summary.peName : "") + "。")
+        : "本学期要选体育课，但没有找到可排入的体育班。");
+    }
     if (summary.recTotal) lines.push(`推荐选修排入 ${summary.recPlaced} / ${summary.recTotal} 门。`);
-    if (summary.conflictCount) lines.push(`仍有 ${summary.conflictCount} 处时间冲突，已在课表上标出。`);
+    if (summary.droppedGenElec && summary.droppedGenElec.length) {
+      lines.push("因与必修冲突，未排入通识选修：" + summary.droppedGenElec.join("、") + "。");
+    }
+    if (summary.conflictCount) {
+      lines.push("仍有 " + summary.conflictCount + " 处时间冲突。已复查排课，仍冲突的课已排出并在课表上标出。");
+    }
     box.hidden = false;
     box.innerHTML = `<div>${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</div><button type="button" class="btn" id="btn-close-summary">关闭说明</button>`;
     $("btn-close-summary").onclick = () => {
@@ -1543,9 +1662,13 @@
     $("pref-night").value = prefs.night || "allow";
     $("pref-weekend").value = prefs.weekend || "allow";
     $("btn-save-pref").textContent = state.prefs ? "确认并重排方案一" : "确认并生成方案一";
-    $("pref-lead").textContent = state.activeScheme > 0
-      ? "确认后会重排方案一，不会改动当前打开的手动方案。重新生成前会再确认一次。"
-      : "确认偏好后才会生成方案一。之后可以改偏好，并用同一份导入数据重新生成。";
+    if (!state.prefs) {
+      $("pref-lead").textContent = "确认偏好后才会生成方案一。之后可以改偏好，并用同一份导入数据重新生成。";
+    } else if (state.activeScheme > 0) {
+      $("pref-lead").textContent = "方案一已经生成过。确认后会重排方案一，不会改动当前打开的手动方案。重新生成前会再确认一次。";
+    } else {
+      $("pref-lead").textContent = "方案一已经生成过。下面是上次保存的偏好。确认后会重排方案一，此前排课会被覆盖。";
+    }
   }
 
   function openPrefModal() {
@@ -1559,8 +1682,16 @@
     return text;
   }
 
+  function schemeHasCourses(scheme) {
+    return Object.keys((scheme && scheme.placements) || {}).length > 0;
+  }
+
   function exportCurrentScheme() {
     const scheme = currentScheme();
+    if (!schemeHasCourses(scheme)) {
+      toast("当前方案还没有课程，不能导出空表");
+      return;
+    }
     const lines = ["课程名称,选课序号,分类,学分,教师,上课时间,周次,校区,教室,开课单位"];
     Object.entries(scheme.placements).forEach(([id, seq]) => {
       const course = getCourseById(id);
@@ -1587,6 +1718,10 @@
 
   function exportJson() {
     const scheme = currentScheme();
+    if (!schemeHasCourses(scheme)) {
+      toast("当前方案还没有课程，不能备份空方案");
+      return;
+    }
     const payload = {
       semester: CATALOG.semesterCode,
       schemeName: scheme.name,
@@ -1799,6 +1934,7 @@
         showError("JSON 方案文件无法识别。");
       }
     };
+    window.addEventListener("resize", updateScrollHint);
     if (!state.noticeSeen) openNotice(true);
     render();
   }
