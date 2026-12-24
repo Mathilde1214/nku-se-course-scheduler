@@ -830,7 +830,8 @@
       recTotal: recommended.length,
       droppedGenElec,
       conflictCount: conflicts.length,
-      total: Object.keys(placements).length
+      total: Object.keys(placements).length,
+      generatedPlacements: Object.assign({}, placements)
     };
     state.genSummary = genSummary;
     return genSummary;
@@ -1447,29 +1448,94 @@
     addCourse(courseId, pick.seq);
   }
 
-  function renderGenSummary() {
-    const box = $("gen-summary");
-    const summary = genSummary || state.genSummary;
-    if (!summary || state.activeScheme !== 0) {
-      box.hidden = true;
-      box.innerHTML = "";
-      return;
-    }
+  function placementsEqual(a, b) {
+    const left = a || {};
+    const right = b || {};
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    if (leftKeys.length !== rightKeys.length) return false;
+    return leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key]);
+  }
+
+  function isPeCourse(course) {
+    return Boolean(course && (course.group === "pe" || course.unit === "体育部"));
+  }
+
+  function liveScheme1Summary(generated) {
+    const prefs = state.prefs;
+    const placements = (state.schemes[0] && state.schemes[0].placements) || {};
+    const courses = classifyImported();
+    const requiredAll = courses.filter((c) => c.required && c.group !== "pe" && c.unit !== "体育部");
+    const required = requiredAll.filter((c) => (c.sections || []).length);
+    const missingRequired = requiredAll.filter((c) => c.missingHandbook || !(c.sections || []).length).map((c) => c.name);
+    const unplacedRequired = required.filter((c) => !placements[c.id]);
+    const noCampusRequired = unplacedRequired.filter((c) => !courseHasCampusSection(c, prefs)).map((c) => c.name);
+    const unplacedOtherRequired = unplacedRequired.filter((c) => courseHasCampusSection(c, prefs)).map((c) => c.name);
+    const recommended = courses.filter((c) => c.recommended || c.group === "rec_elec");
+    const placedPe = Object.keys(placements).map((id) => getCourseById(id)).find((course) => isPeCourse(course) && placements[course.id]);
+    const peSeq = placedPe ? placements[placedPe.id] : "";
+    const peSec = placedPe ? getSection(placedPe, peSeq) : null;
+    const relaxedRequired = required.some((course) => {
+      const seq = placements[course.id];
+      if (!seq) return false;
+      const sec = getSection(course, seq);
+      return boundSessions(sec).some((sess) => slotBlockedByPref(sess, prefs, true));
+    });
+    const crossCampus = [];
+    Object.entries(placements).forEach(([id, seq]) => {
+      const course = getCourseById(id);
+      if (!course) return;
+      const sec = getSection(course, seq);
+      if (!sectionOnSelectedCampus(sec, prefs)) crossCampus.push(course.name);
+    });
+    const conflicts = conflictSlots(placements);
+    return {
+      requiredPlaced: required.filter((c) => placements[c.id]).length,
+      requiredTotal: required.length,
+      missingRequired,
+      noCampusRequired,
+      unplacedOtherRequired,
+      campus: prefs && prefs.campus,
+      relaxed: relaxedRequired,
+      relaxedRequired,
+      peWanted: Boolean(prefs && prefs.pe === "yes"),
+      pePlaced: Boolean(placedPe),
+      peName: placedPe ? placedPe.name : "",
+      peSeq,
+      pePrefLevel: peSec ? sectionPrefLevel(peSec, prefs) : 0,
+      recPlaced: recommended.filter((course) => placements[course.id]).length,
+      recTotal: recommended.length,
+      droppedGenElec: (generated && generated.droppedGenElec) || [],
+      conflictCount: conflicts.length,
+      total: Object.keys(placements).length,
+      crossCampus,
+      live: true
+    };
+  }
+
+  function schemeSummaryLines(summary, generatedView) {
     const lines = [
-      `方案一已排出 ${summary.total} 门课，其中必修 ${summary.requiredPlaced} / ${summary.requiredTotal} 门。`
+      generatedView
+        ? `方案一已排出 ${summary.total} 门课，其中必修 ${summary.requiredPlaced} / ${summary.requiredTotal} 门。`
+        : `当前方案一有 ${summary.total} 门课，其中必修 ${summary.requiredPlaced} / ${summary.requiredTotal} 门。`
     ];
     if (summary.missingRequired && summary.missingRequired.length) {
       lines.push("手册未找到开课、未能排入的必修：" + summary.missingRequired.join("、") + "。");
     }
     if (summary.noCampusRequired && summary.noCampusRequired.length) {
       const campusName = summary.campus || (state.prefs && state.prefs.campus) || "所选校区";
-      lines.push("以下必修在" + campusName + "没有可排的班，未排入方案一：" + summary.noCampusRequired.join("、") + "。");
+      lines.push("以下必修在" + campusName + "没有可排的班，" + (generatedView ? "未排入方案一：" : "当前未排入方案一：") + summary.noCampusRequired.join("、") + "。");
+    }
+    if (!generatedView && summary.unplacedOtherRequired && summary.unplacedOtherRequired.length) {
+      lines.push("以下必修当前未排入方案一：" + summary.unplacedOtherRequired.join("、") + "。");
     }
     if (summary.relaxedRequired || summary.relaxed) lines.push("为排入必修，已放宽部分「不能排」时段偏好。");
     if (summary.peWanted) {
-      lines.push(summary.pePlaced
-        ? ("已排入体育课" + (summary.peName ? "：" + summary.peName : "") + (summary.peSeq ? "，序号 " + summary.peSeq : "") + "。")
-        : "本学期要选体育课，但没有找到可排入的体育班。");
+      if (summary.pePlaced) {
+        lines.push((generatedView ? "已排入体育课" : "当前已排入体育课") + (summary.peName ? "：" + summary.peName : "") + (summary.peSeq ? "，序号 " + summary.peSeq : "") + "。");
+      } else {
+        lines.push(generatedView ? "本学期要选体育课，但没有找到可排入的体育班。" : "本学期要选体育课，但当前课表没有体育课。");
+      }
       if (summary.pePlaced && summary.pePrefLevel === 2) {
         lines.push("没有不冲突且符合「不能排」偏好的体育班，已放宽体育课的「不能排」时段。");
       } else if (summary.pePlaced && summary.pePrefLevel === 1) {
@@ -1477,11 +1543,36 @@
       }
     }
     if (summary.recTotal) lines.push(`推荐选修排入 ${summary.recPlaced} / ${summary.recTotal} 门。`);
-    if (summary.droppedGenElec && summary.droppedGenElec.length) {
+    if (generatedView && summary.droppedGenElec && summary.droppedGenElec.length) {
       lines.push("因与必修冲突，未排入通识选修：" + summary.droppedGenElec.join("、") + "。");
     }
+    if (!generatedView && summary.crossCampus && summary.crossCampus.length) {
+      lines.push("当前课表含自行安排的其他校区课程：" + summary.crossCampus.join("、") + "。");
+    }
     if (summary.conflictCount) {
-      lines.push("仍有 " + summary.conflictCount + " 处时间冲突。已复查排课，仍冲突的课已排出并在课表上标出。");
+      lines.push(generatedView
+        ? ("仍有 " + summary.conflictCount + " 处时间冲突。已复查排课，仍冲突的课已排出并在课表上标出。")
+        : ("当前方案仍有 " + summary.conflictCount + " 处时间冲突，已在课表上标出。"));
+    }
+    return lines;
+  }
+
+  function renderGenSummary() {
+    const box = $("gen-summary");
+    const generated = genSummary || state.genSummary;
+    if (!generated || state.activeScheme !== 0) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    const currentPlacements = (state.schemes[0] && state.schemes[0].placements) || {};
+    const unchanged = generated.generatedPlacements
+      ? placementsEqual(currentPlacements, generated.generatedPlacements)
+      : generated.total === Object.keys(currentPlacements).length;
+    const summary = unchanged ? generated : liveScheme1Summary(generated);
+    const lines = schemeSummaryLines(summary, unchanged);
+    if (!unchanged) {
+      lines.push("生成时：方案一已排出 " + generated.total + " 门课，其中必修 " + generated.requiredPlaced + " / " + generated.requiredTotal + " 门。");
     }
     box.hidden = false;
     box.innerHTML = `<div>${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</div><button type="button" class="btn" id="btn-close-summary">关闭说明</button>`;
