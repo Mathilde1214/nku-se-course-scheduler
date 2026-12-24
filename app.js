@@ -762,7 +762,7 @@
         const time = boundSessions(sec).filter((s) => s.day).map((s) => `周${DAYS[s.day]}${s.start}-${s.end}节`).join("；") || "手册未排时间";
         return `<option value="${sec.seq}" ${sec.seq === seq ? "selected" : ""}>${sec.seq} ${teacher} ${time}</option>`;
       }).join("");
-      const groupClass = course.group === "gen_elec" ? "gen" : course.group === "pe" ? "pe" : course.required ? "req" : course.group ? "elec" : "";
+      const groupClass = course.group || (course.required ? "req" : "");
       const credit = course.creditsLabel || (course.credits == null ? "选课手册未说明" : course.credits + " 学分");
       return `<article class="course-card ${groupClass}" draggable="true" data-course="${course.id}">
         <h3>${course.name}</h3>
@@ -839,7 +839,7 @@
         });
         const conflictIds = new Set(findConflicts(scheme.placements).flatMap((pair) => [pair[0].course.id, pair[1].course.id]));
         html += `<div class="tt-cell ${slotFilter && slotFilter.day === d && slotFilter.period === p ? "slot-active" : ""}" data-day="${d}" data-period="${p}">` +
-          blocks.map((b) => `<div class="block ${b.course.group === "gen_elec" ? "gen" : b.course.group === "pe" ? "pe" : b.course.required ? "" : "elec"} ${conflictIds.has(b.course.id) ? "conflict" : ""}" draggable="true" data-block="${b.course.id}">${b.course.name}<br>${(b.sec.teachers || []).join("、")}</div>`).join("") +
+          blocks.map((b) => `<div class="block ${b.course.group || (b.course.required ? "req" : "elec")} ${conflictIds.has(b.course.id) ? "conflict" : ""}" draggable="true" data-block="${b.course.id}">${b.course.name}<br>${(b.sec.teachers || []).join("、")}</div>`).join("") +
           `</div>`;
       }
     }
@@ -851,9 +851,14 @@
         renderCatalog();
         renderTimetable();
       });
-      cell.addEventListener("dragover", (ev) => ev.preventDefault());
+      cell.addEventListener("dragover", (ev) => {
+        ev.preventDefault();
+        cell.classList.add("is-drop");
+      });
+      cell.addEventListener("dragleave", () => cell.classList.remove("is-drop"));
       cell.addEventListener("drop", (ev) => {
         ev.preventDefault();
+        cell.classList.remove("is-drop");
         const id = ev.dataTransfer.getData("text/plain");
         if (id) addCourse(id);
       });
@@ -873,6 +878,12 @@
     const scheme = currentScheme();
     const credits = creditStats(scheme.placements);
     $("stat-credits").textContent = String(credits.sum);
+    const creditBar = $("stat-credits-bar");
+    if (creditBar) {
+      const ratio = Math.max(0, Math.min(1, credits.sum / 32));
+      creditBar.style.transform = "scaleX(" + ratio + ")";
+      creditBar.classList.toggle("is-over", credits.sum > 32);
+    }
     $("stat-credits-note").textContent = credits.unknown
       ? `${credits.unknown}门课程学分未能统计。原因：选课手册未写学分，或导入材料未给出学分。只统计有学分的课程。`
       : "只统计有学分的课程。全校上限默认 32 学分，导入后以培养方案为准。";
