@@ -550,6 +550,17 @@
     return hit || "";
   }
 
+  function sectionOnSelectedCampus(sec, prefs) {
+    const campus = campusOfSection(sec);
+    if (!prefs || !prefs.campus) return true;
+    if (!campus || campus === "在线") return true;
+    return campus === prefs.campus;
+  }
+
+  function courseHasCampusSection(course, prefs) {
+    return (course.sections || []).some((sec) => sectionOnSelectedCampus(sec, prefs));
+  }
+
   function slotBlockedByPref(sess, prefs, hardOnly) {
     if (!prefs || !sess.day) return false;
     const weekend = sess.day >= 6;
@@ -604,9 +615,7 @@
   }
 
   function sectionAllowed(sec, prefs, allowHardPref, course) {
-    const campus = campusOfSection(sec);
-    const cross = prefs && prefs.campus && campus && campus !== "在线" && campus !== prefs.campus;
-    if (cross) return false;
+    if (!sectionOnSelectedCampus(sec, prefs)) return false;
     if (course && isCollegePreferred(course, sec)) return true;
     const hardPref = boundSessions(sec).some((sess) => slotBlockedByPref(sess, prefs, true));
     if (hardPref && !allowHardPref) return false;
@@ -624,6 +633,8 @@
       .slice()
       .sort((a, b) => (a.sections.length - b.sections.length) || a.name.localeCompare(b.name, "zh"));
     const missingRequired = requiredAll.filter((c) => c.missingHandbook || !(c.sections || []).length).map((c) => c.name);
+    const noCampusRequired = required.filter((c) => !courseHasCampusSection(c, prefs)).map((c) => c.name);
+    const placeableRequired = required.filter((c) => courseHasCampusSection(c, prefs));
     const recommended = courses.filter((c) => c.recommended || c.group === "rec_elec");
     const pe = courses.filter((c) => c.group === "pe" || c.unit === "体育部");
     const droppedGenElec = [];
@@ -653,9 +664,9 @@
 
     function reviewRequired(allowHardPref) {
       const orders = [
-        required,
-        required.slice().reverse(),
-        required.slice().sort((a, b) => b.sections.length - a.sections.length || a.name.localeCompare(b.name, "zh"))
+        placeableRequired,
+        placeableRequired.slice().reverse(),
+        placeableRequired.slice().sort((a, b) => b.sections.length - a.sections.length || a.name.localeCompare(b.name, "zh"))
       ];
       for (let i = 0; i < 2; i++) {
         clearRequired();
@@ -666,12 +677,8 @@
 
     function placeBestEffort(course, allowHardPref) {
       let sections = rankedSections(course, allowHardPref);
-      if (!sections.length) {
-        sections = (course.sections || [])
-          .slice()
-          .sort((a, b) => sectionScore(course, a, prefs, selectedClass) - sectionScore(course, b, prefs, selectedClass))
-          .slice(0, 16);
-      }
+      if (!sections.length && !allowHardPref) sections = rankedSections(course, true);
+      if (!sections.length) return;
       let best = null;
       let bestConflicts = Infinity;
       sections.forEach((sec) => {
@@ -683,14 +690,14 @@
           best = sec;
         }
       });
-      const fallback = best || sections[0] || (course.sections || [])[0];
+      const fallback = best || sections[0];
       if (fallback) placements[course.id] = fallback.seq;
     }
 
     if (!reviewRequired(false)) {
       if (!reviewRequired(true)) {
         clearRequired();
-        required.forEach((course) => placeBestEffort(course, true));
+        placeableRequired.forEach((course) => placeBestEffort(course, true));
       }
     }
 
@@ -721,9 +728,7 @@
     }
 
     function peSectionAllowed(course, sec, maxPrefLevel) {
-      const campus = campusOfSection(sec);
-      const cross = prefs && prefs.campus && campus && campus !== "在线" && campus !== prefs.campus;
-      if (cross) return false;
+      if (!sectionOnSelectedCampus(sec, prefs)) return false;
       if (isCollegePreferred(course, sec)) return true;
       return sectionPrefLevel(sec, prefs) <= maxPrefLevel;
     }
@@ -755,11 +760,8 @@
     let peSeq = "";
     let pePrefLevel = 0;
     if (prefs && prefs.pe === "yes") {
-      const peCampus = pe.filter((c) => !/体育保健/.test(c.name) && (c.sections || []).some((s) => {
-        const campus = campusOfSection(s);
-        return !campus || campus === "在线" || campus === prefs.campus;
-      }));
-      const pool = (peCampus.length ? peCampus : pe).filter((c) => (c.sections || []).length);
+      const peCampus = pe.filter((c) => !/体育保健/.test(c.name) && courseHasCampusSection(c, prefs));
+      const pool = peCampus.filter((c) => (c.sections || []).length);
       const placedCourse = placePeAtLevel(pool, 0) || placePeAtLevel(pool, 1) || placePeAtLevel(pool, 2);
       if (placedCourse) {
         pePlaced = true;
@@ -794,7 +796,7 @@
     dropConflictingGenElec();
     if (findConflicts(placements).length) {
       for (let pass = 0; pass < 2; pass++) {
-        required.forEach((course) => {
+        placeableRequired.forEach((course) => {
           placeBestEffort(course, false);
           if (!placements[course.id]) placeBestEffort(course, true);
         });
@@ -815,6 +817,8 @@
       requiredPlaced,
       requiredTotal: required.length,
       missingRequired,
+      noCampusRequired,
+      campus: prefs && prefs.campus,
       relaxed: relaxedRequired,
       relaxedRequired,
       peWanted: Boolean(prefs && prefs.pe === "yes"),
@@ -1456,6 +1460,10 @@
     ];
     if (summary.missingRequired && summary.missingRequired.length) {
       lines.push("手册未找到开课、未能排入的必修：" + summary.missingRequired.join("、") + "。");
+    }
+    if (summary.noCampusRequired && summary.noCampusRequired.length) {
+      const campusName = summary.campus || (state.prefs && state.prefs.campus) || "所选校区";
+      lines.push("以下必修在" + campusName + "没有可排的班，未排入方案一：" + summary.noCampusRequired.join("、") + "。");
     }
     if (summary.relaxedRequired || summary.relaxed) lines.push("为排入必修，已放宽部分「不能排」时段偏好。");
     if (summary.peWanted) {
