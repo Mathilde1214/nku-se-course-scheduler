@@ -39,6 +39,9 @@
   --cat-major-elec-bg: oklch(94.5% 0.058 92);
   --cat-major-elec-bar: oklch(56% 0.15 78);
   --cat-major-elec-ink: oklch(24% 0.04 75);
+  --cat-rec-elec-bg: oklch(93.5% 0.07 92);
+  --cat-rec-elec-bar: oklch(62% 0.16 85);
+  --cat-rec-elec-ink: oklch(22% 0.05 80);
   --cat-art-bg: oklch(92.5% 0.038 158);
   --cat-art-bar: oklch(44% 0.12 155);
   --cat-art-ink: oklch(22% 0.045 155);
